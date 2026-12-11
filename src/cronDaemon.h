@@ -2,10 +2,10 @@
 
   cronDaemon.h
 
-  This file is part of Cron Daemon Arduino Library for ESP8266 and ESP32: https://github.com/BojanJurca/Cron-Daemon-for-Arduino
+  This file is part of Cron Daemon Arduino Library for ESP8266 and ESP32: https://github.com
 
 
-  March 12, 2026, Bojan Jurca
+  Dec 11, 2026, Bojan Jurca
 
 */
 
@@ -25,7 +25,7 @@
     // TUNING PARAMETERS
 
     #define CRON_DAEMON_STACK_SIZE (8 * 1024)           // a good first estimate how to set this parameter would be to always leave at least 1 KB of cronDaemon stack unused 
-    #define CRONTAB_MAX_ENTRIES 32                      // this defines the size of cron table - increase this number if you going to handle more cron events
+    #define CRONTAB_MAX_ENTRIES 32                      // this defines the size of cron table - increase this number if you are going to handle more cron events
     #define CRON_COMMAND_MAX_LENGTH 48                  // the number of characters in the longest cron command
     #define ANY 255                                     // byte value that corresponds to * in cron table entries (should be >= 60 so it can be distinguished from seconds, minutes, ...)
     #define ETC_CRONTAB_MAX_SIZE (1 * 1024)             // 1 KB will usually do
@@ -50,7 +50,7 @@
             int __cronTabSize__ = 0;
 
             #ifdef ESP32
-                SemaphoreHandle_t __cronTabSemaphore__ = xSemaphoreCreateRecursiveMutex ();
+                SemaphoreHandle_t __cronTabSemaphore__ = NULL;
             #endif
 
         public:
@@ -99,11 +99,11 @@
                               bool runCronDaemonInItsOwnTask = true
                              ) : __cronHandlerCallback__ (cronHandlerCallback) {
 
-                    // create /etc/crontb file if it doesn't exist
+                    // create /etc/crontab file if it doesn't exist
                     if (!fileSystem.isFile ("/etc/crontab")) {
                         if (!fileSystem.isDirectory ("/etc"))
                             fileSystem.mkdir ("/etc");
-                        Serial.printf ("[cronDaemon] creating default /etc/crontab\n");
+                        Serial.printf ("[cronDaemon.h,%u] creating default /etc/crontab\n", __LINE__);
                         bool created = false;
                         threadSafeFS::File f = fileSystem.open ("/etc/crontab", "w");
                         if (f) {
@@ -117,11 +117,11 @@
                                                   "# |  |  |  |  |  .---- day of week (0 - 7 or *; Sunday=0 and also 7)\r\n"
                                                   "# |  |  |  |  |  |\r\n"
                                                   "# *  *  *  *  *  * cronCommand to be executed\r\n"
-                                                  "# * 15  *  *  *  * exampleThatRunsQuaterPastEachHour\r\n") > 0;
-                                f.close ();
+                                                  "# * 15  *  *  *  * exampleThatRunsQuarterPastEachHour\r\n") > 0;
+                            f.close ();
                         }
                         if (!created)
-                            Serial.printf ("[cronDaemon] default /etc/crontab could not be created\n");
+                            Serial.printf ("[cronDaemon.h,%u] default /etc/crontab could not be created\n", __LINE__);
                     }
 
                     // read /etc/crontab file
@@ -139,7 +139,7 @@
                             }
                         }
                     } else {
-                        Serial.printf ("[cronDaemon] error reading /etc/crontab\n");
+                        Serial.printf ("[cronDaemon.h,%u] error reading /etc/crontab\n", __LINE__);
                     }
 
                     // run cronDaemon task

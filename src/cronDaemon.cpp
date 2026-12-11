@@ -2,10 +2,10 @@
 
   cronDaemon.cpp
 
-  This file is part of Cron Daemon Arduino Library for ESP8266 and ESP32: https://github.com/BojanJurca/Cron-Daemon-for-Arduino
+  This file is part of Cron Daemon Arduino Library for ESP8266 and ESP32: https://github.com
 
 
-  March 12, 2026, Bojan Jurca
+  Dec 11, 2026, Bojan Jurca
 
 */
 
@@ -17,13 +17,16 @@
 
 void cronTab_t::lock () {
   #ifdef ESP32
-      xSemaphoreTakeRecursive(__cronTabSemaphore__, portMAX_DELAY);
+      if (!__cronTabSemaphore__)
+          __cronTabSemaphore__ = xSemaphoreCreateRecursiveMutex ();
+      xSemaphoreTakeRecursive (__cronTabSemaphore__, portMAX_DELAY);
   #endif
 }
 
 void cronTab_t::unlock () {
   #ifdef ESP32
-      xSemaphoreGiveRecursive(__cronTabSemaphore__);
+      if (__cronTabSemaphore__)
+          xSemaphoreGiveRecursive (__cronTabSemaphore__);
   #endif
 }
 
@@ -45,16 +48,27 @@ bool cronTab_t::insert (uint8_t second, uint8_t minute, uint8_t hour,
     unlock ();
 
     if (!b)
-        Serial.printf ("[cronTab] table is full\n");
+        Serial.printf ("[cronDaemon.cpp,%u] cronTab is full\n", __LINE__);
 
     return b;
 }
 
 bool cronTab_t::insert (const char *cronTabLine, bool readFromFile) {
-    char second [3], minute [3], hour [3], day [3], month [3], day_of_week [3], cronCommand [65];
+    if (!cronTabLine)
+        return false;
 
-    if (sscanf (cronTabLine, "%2s %2s %2s %2s %2s %2s %64s", second, minute, hour, day, month, day_of_week, cronCommand) != 7) {
-        Serial.printf ("[cronTab] invalid cronTabLine: %s\n", cronTabLine);
+    // skip leading whitespace
+    while (*cronTabLine == ' ' || *cronTabLine == '\t')
+        cronTabLine++;
+
+    // silently ignore empty lines and comments
+    if (!*cronTabLine || *cronTabLine == '#' || *cronTabLine == '\r' || *cronTabLine == '\n')
+        return false;
+
+    char second [3], minute [3], hour [3], day [3], month [3], day_of_week [3], cronCommand [CRON_COMMAND_MAX_LENGTH + 1];
+
+    if (sscanf (cronTabLine, "%2s %2s %2s %2s %2s %2s %48s", second, minute, hour, day, month, day_of_week, cronCommand) != 7) {
+        Serial.printf ("[cronDaemon.cpp,%u] invalid cronTabLine: %s\n", __LINE__, cronTabLine);
         return false;
     }
 
@@ -65,18 +79,18 @@ bool cronTab_t::insert (const char *cronTabLine, bool readFromFile) {
     int8_t mn = strcmp (month, "*") ? atoi (month) : ANY;
     int8_t dw = strcmp (day_of_week, "*") ? atoi (day_of_week) : ANY;
 
-    if ((!se && *second != '0') || se > 59) { Serial.printf ("[cronTab] invalid second: %s\n", second); return false; }
-    if ((!mi && *minute != '0') || mi > 59) { Serial.printf ("[cronTab] invalid minute: %s\n", minute); return false; }
-    if ((!hr && *hour != '0') || hr > 23)   { Serial.printf ("[cronTab] invalid hour: %s\n", hour); return false; }
-    if (!dm || dm > 31)                     { Serial.printf ("[cronTab] invalid day: %s\n", day); return false; }
-    if (!mn || mn > 12)                     { Serial.printf ("[cronTab] invalid month: %s\n", month); return false; }
+    if ((!se && *second != '0') || se > 59) { Serial.printf ("[cronDaemon.cpp,%u] invalid second: %s\n", __LINE__, second); return false; }
+    if ((!mi && *minute != '0') || mi > 59) { Serial.printf ("[cronDaemon.cpp,%u] invalid minute: %s\n", __LINE__, minute); return false; }
+    if ((!hr && *hour != '0') || hr > 23)   { Serial.printf ("[cronDaemon.cpp,%u] invalid hour: %s\n", __LINE__, hour); return false; }
+    if (!dm || dm > 31)                     { Serial.printf ("[cronDaemon.cpp,%u] invalid day: %s\n", __LINE__, day); return false; }
+    if (!mn || mn > 12)                     { Serial.printf ("[cronDaemon.cpp,%u] invalid month: %s\n", __LINE__, month); return false; }
     if ((!dw && *day_of_week != '0') || dw > 7) {
-        Serial.printf ("[cronTab] invalid day of week: %s\n", day_of_week);
+        Serial.printf ("[cronDaemon.cpp,%u] invalid day of week: %s\n", __LINE__, day_of_week);
         return false;
     }
 
     if (!*cronCommand) {
-        Serial.printf ("[cronTab] missing cron command\n");
+        Serial.printf ("[cronDaemon.cpp,%u] missing cron command\n", __LINE__);
         return false;
     }
 
@@ -102,7 +116,7 @@ int cronTab_t::remove (const char *cronCommand) {
     unlock ();
 
     if (!cnt)
-        Serial.printf ("[cronTab] remove: cronCommand not found: %s\n", cronCommand);
+        Serial.printf ("[cronDaemon.cpp,%u] remove: cronCommand not found: %s\n", __LINE__, cronCommand);
 
     return cnt;
 }
@@ -126,14 +140,14 @@ void cronDaemon_t::__runCronDaemonTask__ () {
       if (pdPASS != xTaskCreate (
               [] (void *thisInstance) {
                   while (true) {
-                      delay(100);
+                      delay (100);
                       ((cronDaemon_t *) thisInstance)->nextRun ();
                   }
               },
               "cronDaemon", CRON_DAEMON_STACK_SIZE, this, tskNORMAL_PRIORITY, NULL))
-          Serial.printf ("[cronDaemon] could not start cronDaemon task\n");
+          Serial.printf ("[cronDaemon.cpp,%u] could not start cronDaemon task\n", __LINE__);
   #else
-      Serial.printf ("[cronDaemon] cronDaemon can run in its own task ony on ESP32\n");
+      Serial.printf ("[cronDaemon.cpp,%u] cronDaemon can run in its own task only on ESP32\n", __LINE__);
   #endif
 }
 
@@ -187,7 +201,8 @@ void cronDaemon_t::nextRun () {
               int execCnt = 1;
               while (execCnt) {
                   execCnt = 0;
-                  for (int i = 0; i < cronTab.size (); i++) {
+                  int i = 0;
+                  while (i < cronTab.size ()) {
                       auto &e = cronTab [i];
 
                       if (e.markForExecution) {
@@ -195,10 +210,16 @@ void cronDaemon_t::nextRun () {
                           e.lastExecuted = now;
                           e.markForExecution = false;
 
+                          int prevSize = cronTab.size ();
                           __cronHandlerCallback__ (e.cronCommand);
                           execCnt++;
                           delay (10);
+
+                          // if callback removed entries from cronTab, re-check current index
+                          if (cronTab.size () < prevSize)
+                              continue;
                       }
+                      i++;
                   }
               }
 
@@ -212,7 +233,7 @@ void cronDaemon_t::nextRun () {
         static UBaseType_t lastHighWaterMark = CRON_DAEMON_STACK_SIZE;
         UBaseType_t highWaterMark = uxTaskGetStackHighWaterMark (NULL);
         if (lastHighWaterMark > highWaterMark) {
-            Serial.printf ("[cronDaemon] new stack high water mark reached: %u bytes not used\n", highWaterMark);
+            Serial.printf ("[cronDaemon.cpp,%u] new stack high water mark reached: %u B not used\n", __LINE__, highWaterMark);
             lastHighWaterMark = highWaterMark;
         }
     #endif
