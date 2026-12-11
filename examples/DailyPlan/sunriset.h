@@ -1,3 +1,7 @@
+/*
+ *   Interface to sunriset.c - handles local time
+ */
+
 #include "sunriset.c"
 
 
@@ -7,19 +11,12 @@ time_t timegm (const struct tm* tm) {
     int month = tm->tm_mon + 1; // 1–12
     int day   = tm->tm_mday;
 
-    // move march to the beginning of the year (simplify calculation for leap years)
-    if (month <= 2) {
-        year --;
-        month += 12;
-    }
-
-    // days from 1970-01-01
-    int64_t days = 365LL * (year - 1970)
-        + (year - 1969) / 4
-        - (year - 1901) / 100
-        + (year - 1601) / 400
-        + (153 * (month - 3) + 2) / 5
-        + day - 1;
+    year -= month <= 2;
+    const int era = (year >= 0 ? year : year - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(year - era * 400);            // [0, 399]
+    const unsigned doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1; // [0, 365]
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;              // [0, 146096]
+    int64_t days = static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
 
     return (time_t) (  days * 86400LL
                      + tm->tm_hour * 3600LL

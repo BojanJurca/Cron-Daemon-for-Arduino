@@ -28,34 +28,34 @@ void cronHandlerCallback (const char *cronCommand) {
 
                                             // calculate daily plan
 
-                                              // get current local date
-                                              time_t gmtNow = time (NULL);
-                                              struct tm localToday;
-                                              localtime_r (&gmtNow, &localToday);
-
-                                              // calculate Sun rise and Sun set (in local time) for current local date
-                                              struct tm localSunRise, localSunSet;
-                                              #define longitude +14.5041552
-                                              #define latitude +46.0491938
-                                              Sun_Rise_Set (localToday.tm_year + 1900, localToday.tm_mon + 1, localToday.tm_mday, 
-                                                            longitude, latitude, 
-                                                            &localSunRise, &localSunSet);
+                                            // get current local date
+                                            time_t gmtNow = time (NULL);
+                                            struct tm localToday;
+                                            localtime_r (&gmtNow, &localToday);
 
                                             // 3️⃣ Delete existing daily plan (if it already exists in cronTab)
                                             cronTab.remove ("SunRise");
                                             cronTab.remove ("SunSet");
 
-                                            // 4️⃣ Insert new daily plan into cronTab
-                                            cronTab.insert ((uint8_t) localSunRise.tm_sec, (uint8_t) localSunRise.tm_min, (uint8_t) localSunRise.tm_hour, (uint8_t) localSunRise.tm_mday, (uint8_t) localSunRise.tm_mon + 1, ANY, "SunRise");
-                                            cronTab.insert ((uint8_t) localSunSet.tm_sec, (uint8_t) localSunSet.tm_min, (uint8_t) localSunSet.tm_hour, (uint8_t) localSunSet.tm_mday, (uint8_t) localSunSet.tm_mon + 1, ANY, "SunSet");
+                                            // calculate Sun rise and Sun set (in local time) for current local date
+                                            struct tm localSunRise, localSunSet;
+                                            #define longitude +14.5041552
+                                            #define latitude +46.0491938
+                                            if (Sun_Rise_Set (localToday.tm_year + 1900, localToday.tm_mon + 1, localToday.tm_mday, longitude, latitude, &localSunRise, &localSunSet) == 0) {
+                                              // if the result is +1 -> polar day, if it is -1 -> polar night
 
-                                            char buffer [64]; 
-                                            strftime (buffer, sizeof (buffer), "%Y-%m-%d", &localToday);
-                                            Serial.printf ("Daily plan for %s:\n", buffer);
-                                            strftime (buffer, sizeof (buffer), "%H:%M:%S", &localSunRise);
-                                            Serial.printf ("   Sun rise: %s\n", buffer);
-                                            strftime (buffer, sizeof (buffer), "%H:%M:%S", &localSunSet);
-                                            Serial.printf ("   Sun set: %s\n", buffer);
+                                              // 4️⃣ Insert new daily plan into cronTab
+                                              cronTab.insert ((uint8_t) localSunRise.tm_sec, (uint8_t) localSunRise.tm_min, (uint8_t) localSunRise.tm_hour, (uint8_t) localSunRise.tm_mday, (uint8_t) localSunRise.tm_mon + 1, ANY, "SunRise");
+                                              cronTab.insert ((uint8_t) localSunSet.tm_sec, (uint8_t) localSunSet.tm_min, (uint8_t) localSunSet.tm_hour, (uint8_t) localSunSet.tm_mday, (uint8_t) localSunSet.tm_mon + 1, ANY, "SunSet");
+
+                                              char buffer [64]; 
+                                              strftime (buffer, sizeof (buffer), "%Y-%m-%d", &localToday);
+                                              Serial.printf ("Daily plan for %s:\n", buffer);
+                                              strftime (buffer, sizeof (buffer), "%H:%M:%S", &localSunRise);
+                                              Serial.printf ("   Sun rise: %s\n", buffer);
+                                              strftime (buffer, sizeof (buffer), "%H:%M:%S", &localSunSet);
+                                              Serial.printf ("   Sun set: %s\n", buffer);
+                                            }
                                           }
 
 
@@ -66,7 +66,6 @@ void cronHandlerCallback (const char *cronCommand) {
     else if (cronCommandIs ("SunSet"))    {
                                             Serial.printf ("[%s] %s: do what needs to be done \n", __func__, cronCommand);
                                           }
-
 
     // ...
 }
@@ -96,9 +95,14 @@ void setup () {
   #endif
 
   // Set the timezone
-  setenv ("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1); // or select another (POSIX) time zones: https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
-  tzset ();
+  #ifdef ESP32
+    configTzTime ("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "google.com", "windows.com"); // or select another (POSIX) time zones: https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
+  #endif
+  #ifdef ESP8266
+    configTime ("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "google.com", "windows.com"); // or select another (POSIX) time zones: https://github.com/nayarsystems/posix_tz_db/blob/master/zones.csv
+  #endif
 
+  
   // Insert crontab commands into crontab table
   //
   //               .------------------- second (0 - 59 or *)
